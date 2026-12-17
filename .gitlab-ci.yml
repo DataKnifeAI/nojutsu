@@ -1,6 +1,6 @@
 # Nojutsu — Harbor publish and prd-apps deploy
 #
-# Source: GitHub DataKnifeAI/nojutsu → mirror → gitlab.com/dk-raas/dkai/nojutsu
+# Source: GitHub DataKnifeAI/nojutsu → mirror → gitlab.com/dk-raas/dkai/tools/nojutsu
 # Group CI vars (dk-raas/dkai): HARBOR_*, PRD_APPS_KUBECONFIG
 
 stages:
