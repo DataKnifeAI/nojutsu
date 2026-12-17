@@ -11,4 +11,4 @@ jobs:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
     secrets: inherit
     with:
-      gitlab_mirror_path: dk-raas/dkai/nojutsu
+      gitlab_mirror_path: dk-raas/dkai/tools/nojutsu
