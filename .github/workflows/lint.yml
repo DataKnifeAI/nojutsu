@@ -1,0 +1,16 @@
+name: Lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Parse site JSON
+        run: python3 -m json.tool site/catalog.json >/dev/null && python3 -m json.tool site/members.json >/dev/null
+      - name: Bash syntax
+        run: bash -n scripts/run-local.sh
