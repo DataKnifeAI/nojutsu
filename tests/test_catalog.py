@@ -48,6 +48,13 @@ class CatalogTests(unittest.TestCase):
                     self.assertIsInstance(task["done"], bool)
         self.assertEqual(len(item_ids), len(set(item_ids)))
 
+    def test_catalog_has_no_placeholder_copy(self) -> None:
+        raw = (SITE / "catalog.json").read_text().lower()
+        self.assertNotIn("example seed", raw)
+        self.assertNotIn("example goal", raw)
+        self.assertNotIn("lorem ipsum", raw)
+        self.assertNotIn("replace with a real", raw)
+
 
 if __name__ == "__main__":
     unittest.main()

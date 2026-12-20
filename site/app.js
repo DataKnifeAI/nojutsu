@@ -159,7 +159,7 @@
 
   function countdownMarkup(due) {
     const parts = countdownParts(due);
-    if (!parts) return `<p class="goal-due">No complete-by date yet.</p>`;
+    if (!parts) return "";
     const state = parts.overdue ? "overdue" : "running";
     const label = parts.overdue ? "Overdue by" : "Time left";
     return `
@@ -255,9 +255,10 @@
     const status = itemStatus(item);
     const tasks = item.tasks || [];
     const doneCount = tasks.filter((task) => task.done).length;
-    const checklist = tasks
-      .map(
-        (task) => `
+    const checklist = tasks.length
+      ? `<ul class="checklist">${tasks
+          .map(
+            (task) => `
         <li>
           <label>
             <input type="checkbox" data-kind="${esc(kind)}" data-goal="${esc(item.id)}" data-task="${esc(task.id)}" ${
@@ -266,8 +267,10 @@
             <span class="${task.done ? "done" : ""}">${esc(task.text)}</span>
           </label>
         </li>`
-      )
-      .join("");
+          )
+          .join("")}</ul>`
+      : "";
+    const progress = tasks.length ? `<p class="goal-progress">${doneCount} of ${tasks.length} tasks done</p>` : "";
     const link =
       item.url && item.linkLabel
         ? `<a class="item-link" href="${esc(item.url)}" ${
@@ -286,8 +289,8 @@
         </div>
         <p>${esc(item.blurb || "")}</p>
         ${countdownMarkup(item.due)}
-        <p class="goal-progress">${doneCount} of ${tasks.length} tasks done</p>
-        <ul class="checklist">${checklist || "<li>No tasks yet.</li>"}</ul>
+        ${progress}
+        ${checklist}
         <div class="goal-task-add">
           <input type="text" maxlength="80" data-kind="${esc(kind)}" data-add-task="${esc(item.id)}" placeholder="Add a task" />
           <button type="button" class="ghost-btn" data-kind="${esc(kind)}" data-add-task-btn="${esc(item.id)}">Add</button>
@@ -326,9 +329,7 @@
           return `
         <section class="board-section" id="section-${esc(section.id)}">
           ${sectionHead(section, section.id)}
-          <div class="goal-grid" data-grid="${esc(section.id)}">${allItems(section.id)
-            .map((item) => renderCard(section.id, item))
-            .join("")}</div>
+          <div class="goal-grid" data-grid="${esc(section.id)}">${renderKindGrid(section.id)}</div>
         </section>`;
         }
 
@@ -342,15 +343,24 @@
       .join("");
   }
 
+  function emptyBoard(kind) {
+    const noun = kind === "goals" ? "goal" : "project";
+    return `<p class="empty-board">Nothing posted yet. Use + to add a ${esc(noun)}.</p>`;
+  }
+
+  function renderKindGrid(kind) {
+    const items = allItems(kind);
+    if (!items.length) return emptyBoard(kind);
+    return items.map((item) => renderCard(kind, item)).join("");
+  }
+
   function refreshKind(kind) {
     const grid = board.querySelector(`[data-grid="${kind}"]`);
     if (!grid) {
       renderBoard();
       return;
     }
-    grid.innerHTML = allItems(kind)
-      .map((item) => renderCard(kind, item))
-      .join("");
+    grid.innerHTML = renderKindGrid(kind);
     tickCountdowns();
   }
 
@@ -360,10 +370,30 @@
     tickCountdowns();
   }
 
+  function syncScrollPadding() {
+    const header = document.querySelector(".top");
+    if (!header) return;
+    const pad = Math.ceil(header.getBoundingClientRect().height) + 12;
+    document.documentElement.style.scrollPaddingTop = `${pad}px`;
+  }
+
   function restoreHash() {
     const id = decodeURIComponent(location.hash.slice(1));
     if (!id) return;
-    document.getElementById(id)?.scrollIntoView({ block: "start" });
+    const run = () => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      syncScrollPadding();
+      const header = document.querySelector(".top");
+      const pad = (header ? header.getBoundingClientRect().height : 0) + 12;
+      const top = window.scrollY + target.getBoundingClientRect().top - pad;
+      const html = document.documentElement;
+      const prev = html.style.scrollBehavior;
+      html.style.scrollBehavior = "auto";
+      html.scrollTop = Math.max(0, top);
+      html.style.scrollBehavior = prev;
+    };
+    requestAnimationFrame(() => requestAnimationFrame(run));
   }
 
   function tickCountdowns() {
@@ -582,6 +612,7 @@
     }
     if (heroCaption) heroCaption.textContent = CAPTIONS[state.season] || "Household arc";
     paintSeasonDecor(state.season);
+    syncScrollPadding();
   }
 
   function cycleTheme() {
@@ -613,7 +644,9 @@
 
     paintSnow();
     renderBoard();
+    syncScrollPadding();
     restoreHash();
+    window.addEventListener("load", restoreHash, { once: true });
     if (!countdownTimer) countdownTimer = window.setInterval(tickCountdowns, 1000);
   }
 
@@ -669,6 +702,8 @@
 
   themeToggle?.addEventListener("click", cycleTheme);
   seasonToggle?.addEventListener("change", changeSeason);
+  window.addEventListener("hashchange", restoreHash);
+  window.addEventListener("resize", syncScrollPadding);
   labelControls(window.NojutsuTheme?.apply() || { mode: "system", choice: "auto", season: "default" });
 
   if ("serviceWorker" in navigator) {
