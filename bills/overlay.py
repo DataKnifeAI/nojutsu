@@ -151,6 +151,8 @@ def parse_tool_result(rpc: dict) -> dict:
         if isinstance(item, dict) and item.get("type") == "text":
             parsed = json.loads(item.get("text") or "{}")
             if isinstance(parsed, dict):
+                if parsed.get("error"):
+                    raise RuntimeError("deckprism tool error")
                 return parsed
             raise RuntimeError("deckprism tool result is not an object")
     raise RuntimeError("deckprism empty result")

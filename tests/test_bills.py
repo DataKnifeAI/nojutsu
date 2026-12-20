@@ -218,6 +218,19 @@ class SyncTests(unittest.TestCase):
         }
         self.assertEqual(parse_tool_result(rpc)["accounts"][0]["id"], "a")
 
+    def test_parse_tool_result_rejects_payload_error(self) -> None:
+        rpc = {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "content": [{"type": "text", "text": json.dumps({"error": "fixture"})}],
+                "isError": False,
+            },
+        }
+        with self.assertRaises(RuntimeError) as ctx:
+            parse_tool_result(rpc)
+        self.assertEqual(str(ctx.exception), "deckprism tool error")
+
     def test_mcp_call_sends_bearer_and_get_transactions(self) -> None:
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from threading import Thread
