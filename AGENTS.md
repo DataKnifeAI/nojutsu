@@ -8,4 +8,5 @@ Shared skills: https://github.com/DataKnifeAI/agent-skills
 Do not add vendor-only instruction files (`CLAUDE.md`, `.cursorrules`, Copilot
 copies, Cursor `.mdc`).
 
-## This repository
+- Catalog and members JSON in `site/` are the household board source of truth.
+- Do not commit secrets, tokens, or live `secret.yaml`.

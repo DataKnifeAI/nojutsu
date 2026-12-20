@@ -35,21 +35,6 @@
           "tags": ["home", "web"],
           "url": "#section-projects",
           "linkLabel": "You are here"
-        },
-        {
-          "id": "example-garden",
-          "name": "Raised beds",
-          "blurb": "Example seed item — replace with a real household project.",
-          "status": "planned",
-          "due": "2026-12-28",
-          "owners": ["household"],
-          "tags": ["yard"],
-          "tasks": [
-            { "id": "soil", "text": "Fill the beds with soil", "done": false },
-            { "id": "seed", "text": "Plant the winter greens", "done": false }
-          ],
-          "url": "",
-          "linkLabel": ""
         }
       ]
     },
@@ -57,24 +42,7 @@
       "id": "goals",
       "title": "Goals",
       "subtitle": "Visible aims the household is steering toward.",
-      "items": [
-        {
-          "id": "example-media-shelf",
-          "name": "Finish the media shelf",
-          "blurb": "Example goal — swap for something the family actually cares about.",
-          "status": "active",
-          "due": "2026-12-20",
-          "owners": ["household"],
-          "tags": ["home"],
-          "tasks": [
-            { "id": "measure", "text": "Measure the wall", "done": true },
-            { "id": "cut", "text": "Cut the boards", "done": false },
-            { "id": "hang", "text": "Hang and level the shelf", "done": false }
-          ],
-          "url": "",
-          "linkLabel": ""
-        }
-      ]
+      "items": []
     },
     {
       "id": "tools",

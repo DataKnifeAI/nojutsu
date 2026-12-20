@@ -1807,7 +1807,7 @@ main,
   flex-direction: column;
   padding: 0;
   border-bottom: 4px solid var(--outline);
-  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  background: var(--panel);
   position: sticky;
   top: 0;
   z-index: 5;
@@ -2069,23 +2069,7 @@ main {
 
 .board-section {
   margin-bottom: 2.75rem;
-  scroll-margin-top: 7.5rem;
   animation: rise 0.6s ease-out both;
-}
-
-html[data-season="christmas"] .board-section,
-html[data-season="newyear"] .board-section,
-html[data-season="valentine"] .board-section,
-html[data-season="stpatrick"] .board-section,
-html[data-season="easter"] .board-section,
-html[data-season="july4"] .board-section,
-html[data-season="halloween"] .board-section,
-html[data-season="thanksgiving"] .board-section,
-html[data-season="spring"] .board-section,
-html[data-season="summer"] .board-section,
-html[data-season="autumn"] .board-section,
-html[data-season="winter"] .board-section {
-  scroll-margin-top: 11rem;
 }
 
 .board-section:nth-child(2) { animation-delay: 0.05s; }
@@ -2126,6 +2110,8 @@ html[data-season="winter"] .board-section {
 
 .post-dialog {
   width: min(34rem, calc(100% - 1.5rem));
+  max-height: min(40rem, calc(100% - 1.5rem));
+  overflow: auto;
   padding: 0;
   border: 4px solid var(--outline);
   border-radius: var(--radius);
@@ -2341,6 +2327,12 @@ html[data-season="winter"] .board-section {
   gap: 1rem;
 }
 
+.empty-board {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 700;
+}
+
 .goal-card {
   padding: 1rem 1.05rem;
 }
@@ -2484,25 +2476,6 @@ html[data-season="winter"] .board-section {
   .dockfire-link,
   .ghost-btn {
     padding: 0.28rem 0.7rem;
-  }
-
-  .board-section {
-    scroll-margin-top: 14.5rem;
-  }
-
-  html[data-season="christmas"] .board-section,
-  html[data-season="newyear"] .board-section,
-  html[data-season="valentine"] .board-section,
-  html[data-season="stpatrick"] .board-section,
-  html[data-season="easter"] .board-section,
-  html[data-season="july4"] .board-section,
-  html[data-season="halloween"] .board-section,
-  html[data-season="thanksgiving"] .board-section,
-  html[data-season="spring"] .board-section,
-  html[data-season="summer"] .board-section,
-  html[data-season="autumn"] .board-section,
-  html[data-season="winter"] .board-section {
-    scroll-margin-top: 18rem;
   }
 
   .hero {
