@@ -1,4 +1,4 @@
-"""Match SimpleFIN transactions to bill identities and write an overlay."""
+"""Match Deckprism transactions to bill identities and write an overlay."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from calendar import monthrange
 from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 RETURN_MARKERS = (
@@ -135,27 +135,129 @@ def load_identities(path: Path) -> list:
     return list(doc.get("items") or [])
 
 
-def read_access_url(path: Path | None) -> str:
-    if path is None or not path.is_file():
+def txn_window(now: int | None = None) -> tuple[str, str]:
+    end = now if now is not None else int(time.time())
+    start = end - 90 * 86400
+    return str(start), str(end)
+
+
+def parse_tool_result(rpc: dict) -> dict:
+    if rpc.get("error"):
+        raise RuntimeError("deckprism mcp error")
+    result = rpc.get("result") or {}
+    if result.get("isError"):
+        raise RuntimeError("deckprism tool error")
+    for item in result.get("content") or []:
+        if isinstance(item, dict) and item.get("type") == "text":
+            parsed = json.loads(item.get("text") or "{}")
+            if isinstance(parsed, dict):
+                return parsed
+            raise RuntimeError("deckprism tool result is not an object")
+    raise RuntimeError("deckprism empty result")
+
+
+def _read_rpc(response) -> dict:
+    raw = response.read().decode()
+    if not raw.strip():
+        return {}
+    ctype = response.headers.get("Content-Type") or ""
+    if "text/event-stream" in ctype or raw.startswith(("event:", "data:")):
+        parsed: list[dict] = []
+        for line in raw.splitlines():
+            if not line.startswith("data:"):
+                continue
+            chunk = line[5:].strip()
+            if not chunk or chunk == "[DONE]":
+                continue
+            item = json.loads(chunk)
+            if isinstance(item, dict):
+                parsed.append(item)
+        for item in reversed(parsed):
+            if "result" in item or "error" in item:
+                return item
+        return parsed[-1] if parsed else {}
+    return json.loads(raw)
+
+
+def _session_id(headers) -> str:
+    if headers is None:
         return ""
-    return path.read_text().strip()
+    return headers.get("Mcp-Session-Id") or headers.get("mcp-session-id") or ""
 
 
-def accounts_url(access_url: str, now: int | None = None) -> str:
-    start = (now if now is not None else int(time.time())) - 90 * 86400
-    return access_url.rstrip("/") + f"/accounts?pending=1&version=2&start-date={start}"
-
-
-def fetch_accounts(access_url: str) -> dict:
-    if not access_url:
-        return {"accounts": [], "connections": [], "errlist": []}
-    url = accounts_url(access_url)
-    request = Request(url, method="GET")
+def _mcp_post(
+    url: str,
+    token: str,
+    payload: dict,
+    *,
+    expect_body: bool,
+    session_id: str = "",
+) -> tuple[dict, str]:
+    body = json.dumps(payload).encode()
+    request = Request(url, data=body, method="POST")
+    request.add_header("Authorization", f"Bearer {token}")
+    request.add_header("Accept", "application/json, text/event-stream")
+    request.add_header("Content-Type", "application/json")
+    if session_id:
+        request.add_header("Mcp-Session-Id", session_id)
     try:
         with urlopen(request, timeout=60) as response:
-            return json.loads(response.read().decode())
-    except (URLError, TimeoutError, json.JSONDecodeError, OSError):
-        raise RuntimeError("simplefin accounts fetch failed") from None
+            sid = _session_id(response.headers) or session_id
+            return (_read_rpc(response) if expect_body else {}), sid
+    except HTTPError as exc:
+        code = exc.code
+        sid = _session_id(exc.headers) or session_id
+        try:
+            exc.read()
+        finally:
+            exc.close()
+        if expect_body is False and code == 202:
+            return {}, sid
+        raise RuntimeError(f"deckprism mcp fetch failed: {code}") from None
+    except (URLError, TimeoutError, json.JSONDecodeError, OSError, ValueError):
+        raise RuntimeError("deckprism mcp fetch failed") from None
+
+
+def mcp_call(url: str, token: str, name: str, arguments: dict) -> dict:
+    if not url or not token:
+        raise RuntimeError("deckprism mcp fetch failed")
+    init, session = _mcp_post(
+        url,
+        token,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "nojutsu-bills", "version": "0"},
+            },
+        },
+        expect_body=True,
+    )
+    if init.get("error"):
+        raise RuntimeError("deckprism mcp error")
+    _mcp_post(
+        url,
+        token,
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        expect_body=False,
+        session_id=session,
+    )
+    rpc, _ = _mcp_post(
+        url,
+        token,
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        },
+        expect_body=True,
+        session_id=session,
+    )
+    return parse_tool_result(rpc)
 
 
 def write_overlay(path: Path, overlay: dict) -> None:
@@ -165,20 +267,29 @@ def write_overlay(path: Path, overlay: dict) -> None:
     tmp.replace(path)
 
 
-def sync_once(identities_path: Path, access_file: Path | None, out_path: Path) -> dict:
+def sync_once(
+    identities_path: Path,
+    out_path: Path,
+    *,
+    mcp_url: str = "",
+    mcp_token: str = "",
+    now: int | None = None,
+) -> dict:
     identities = load_identities(identities_path) if identities_path.is_file() else []
-    access_url = read_access_url(access_file)
-    payload = fetch_accounts(access_url)
-    overlay = build_overlay(identities, payload)
-    if not access_url:
+    if not mcp_url or not mcp_token:
+        overlay = build_overlay(identities, {"accounts": []})
         overlay["source"] = "identities-only"
         for item in overlay["items"]:
             item["status"] = "scheduled"
             item["amount"] = None
             item["lastPaid"] = None
             item["pending"] = False
-    else:
-        overlay["source"] = "simplefin"
+        write_overlay(out_path, overlay)
+        return overlay
+    start, end = txn_window(now=now)
+    payload = mcp_call(mcp_url, mcp_token, "get_transactions", {"start": start, "end": end})
+    overlay = build_overlay(identities, payload)
+    overlay["source"] = "deckprism"
     write_overlay(out_path, overlay)
     return overlay
 
@@ -215,21 +326,32 @@ def _handler(overlay_path: Path):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Write Nojutsu bills overlay from SimpleFIN")
+    parser = argparse.ArgumentParser(description="Write Nojutsu bills overlay from Deckprism")
     parser.add_argument("--identities", default="/usr/share/nginx/html/bills.json")
-    parser.add_argument("--access-url-file", default=os.environ.get("SIMPLEFIN_ACCESS_URL_FILE", ""))
+    parser.add_argument(
+        "--mcp-url",
+        default=os.environ.get(
+            "DECKPRISM_MCP_URL",
+            "http://deckprism.deckprism.svc.cluster.local/mcp",
+        ),
+    )
+    parser.add_argument("--mcp-token", default=os.environ.get("DECKPRISM_MCP_TOKEN", ""))
     parser.add_argument("--out", default="/tmp/overlay/bills.json")
     parser.add_argument("--interval", type=int, default=0)
     parser.add_argument("--serve", type=int, default=0)
     args = parser.parse_args(argv)
 
     identities_path = Path(args.identities)
-    access_file = Path(args.access_url_file) if args.access_url_file else None
     out_path = Path(args.out)
 
     def tick() -> None:
         try:
-            overlay = sync_once(identities_path, access_file, out_path)
+            overlay = sync_once(
+                identities_path,
+                out_path,
+                mcp_url=args.mcp_url,
+                mcp_token=args.mcp_token,
+            )
             print(f"overlay items={len(overlay.get('items') or [])}", flush=True)
         except Exception as exc:  # noqa: BLE001 — loop must survive a bad poll
             print(f"overlay sync failed: {type(exc).__name__}", flush=True)

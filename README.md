@@ -49,7 +49,7 @@ Or: `docker compose up --build -d`
 3. Add house/ranch bill identities (name, place, cadence, due day, match strings) in `site/bills.json` — never amounts
 4. Refresh the browser
 
-JSON is the source of truth for identities. Live amounts come from a one-replica overlay job that reads the `simplefin` Secret (`access-url`) and serves `/overlay/bills.json`. Authentik ForwardAuth gates `/overlay`, `/bills.json`, and `/bills`; Projects, Goals, and Tools stay public. Local runs without that overlay show names with blank amounts.
+JSON is the source of truth for identities. Live amounts come from a one-replica overlay job that calls Deckprism (`http://deckprism.deckprism.svc.cluster.local/mcp`, bearer `deckprism-mcp` / `mcp-token`) and serves `/overlay/bills.json`. The overlay does not hold the SimpleFIN Access URL. Authentik ForwardAuth gates `/overlay`, `/bills.json`, and `/bills`; Projects, Goals, and Tools stay public. Local runs without that overlay show names with blank amounts.
 
 Season themes follow the calendar. Auto uses the Sunday-to-Saturday week of each holiday, otherwise the current season: New Year, Valentine, St. Patrick, Easter, July 4, Halloween, Thanksgiving, Christmas, plus spring, summer, autumn, and winter. The Season menu can keep Auto, force a season or holiday, or return to Classic. Each holiday and season has its own moving trim and particles. New Year is fireworks. July 4 adds fireworks, stars, and waving flags. Easter has hopping bunnies. Halloween has bats and pumpkins. Snow falls for winter and Christmas.
 
