@@ -411,6 +411,25 @@ class SyncTests(unittest.TestCase):
                 self.assertEqual(item["status"], "scheduled")
                 self.assertIsNone(item["amount"])
 
+    def test_sync_mcp_error_writes_identities_only(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        from bills.overlay import sync_once
+
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "overlay.json"
+            overlay = sync_once(
+                SITE / "bills.json",
+                out,
+                mcp_url="http://127.0.0.1:1/mcp",
+                mcp_token=FIXTURE,
+            )
+            self.assertEqual(overlay["source"], "identities-only")
+            self.assertTrue(out.is_file())
+            for item in overlay["items"]:
+                self.assertEqual(item["status"], "scheduled")
+                self.assertIsNone(item["amount"])
+
 
 class BillsAuthTests(unittest.TestCase):
     def test_httproute_requires_authentik_on_bills_paths(self) -> None:

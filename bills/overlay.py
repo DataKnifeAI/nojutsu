@@ -277,20 +277,31 @@ def sync_once(
 ) -> dict:
     identities = load_identities(identities_path) if identities_path.is_file() else []
     if not mcp_url or not mcp_token:
-        overlay = build_overlay(identities, {"accounts": []})
-        overlay["source"] = "identities-only"
-        for item in overlay["items"]:
-            item["status"] = "scheduled"
-            item["amount"] = None
-            item["lastPaid"] = None
-            item["pending"] = False
+        overlay = _identities_only(identities)
         write_overlay(out_path, overlay)
         return overlay
-    start, end = txn_window(now=now)
-    payload = mcp_call(mcp_url, mcp_token, "get_transactions", {"start": start, "end": end})
+    try:
+        start, end = txn_window(now=now)
+        payload = mcp_call(mcp_url, mcp_token, "get_transactions", {"start": start, "end": end})
+    except RuntimeError as exc:
+        print(f"overlay sync failed: {exc}", flush=True)
+        overlay = _identities_only(identities)
+        write_overlay(out_path, overlay)
+        return overlay
     overlay = build_overlay(identities, payload)
     overlay["source"] = "deckprism"
     write_overlay(out_path, overlay)
+    return overlay
+
+
+def _identities_only(identities: list) -> dict:
+    overlay = build_overlay(identities, {"accounts": []})
+    overlay["source"] = "identities-only"
+    for item in overlay["items"]:
+        item["status"] = "scheduled"
+        item["amount"] = None
+        item["lastPaid"] = None
+        item["pending"] = False
     return overlay
 
 
