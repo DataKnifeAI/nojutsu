@@ -430,6 +430,41 @@ class SyncTests(unittest.TestCase):
                 self.assertEqual(item["status"], "scheduled")
                 self.assertIsNone(item["amount"])
 
+    def test_sync_mcp_error_keeps_last_overlay(self) -> None:
+        from tempfile import TemporaryDirectory
+
+        from bills.overlay import sync_once, write_overlay
+
+        prior = {
+            "source": "deckprism",
+            "updatedAt": 1,
+            "items": [
+                {
+                    "id": "smud",
+                    "amount": "186.40",
+                    "status": "paid",
+                    "lastPaid": 1,
+                    "pending": False,
+                }
+            ],
+        }
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "overlay.json"
+            write_overlay(out, prior)
+            overlay = sync_once(
+                SITE / "bills.json",
+                out,
+                mcp_url="http://127.0.0.1:1/mcp",
+                mcp_token=FIXTURE,
+            )
+            self.assertEqual(overlay["source"], "deckprism")
+            smud = next(item for item in overlay["items"] if item["id"] == "smud")
+            self.assertEqual(smud["amount"], "186.40")
+            self.assertEqual(smud["status"], "paid")
+            saved = json.loads(out.read_text())
+            self.assertEqual(saved["source"], "deckprism")
+            self.assertEqual(saved["items"][0]["amount"], "186.40")
+
 
 class BillsAuthTests(unittest.TestCase):
     def test_httproute_requires_authentik_on_bills_paths(self) -> None:

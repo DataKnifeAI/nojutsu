@@ -285,6 +285,9 @@ def sync_once(
         payload = mcp_call(mcp_url, mcp_token, "get_transactions", {"start": start, "end": end})
     except RuntimeError as exc:
         print(f"overlay sync failed: {exc}", flush=True)
+        kept = _read_overlay(out_path)
+        if kept is not None:
+            return kept
         overlay = _identities_only(identities)
         write_overlay(out_path, overlay)
         return overlay
@@ -292,6 +295,18 @@ def sync_once(
     overlay["source"] = "deckprism"
     write_overlay(out_path, overlay)
     return overlay
+
+
+def _read_overlay(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return None
+    return data
 
 
 def _identities_only(identities: list) -> dict:
