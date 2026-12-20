@@ -217,8 +217,8 @@ spec:
           args:
             - --identities
             - /usr/share/nginx/html/bills.json
-            - --access-url-file
-            - /var/run/simplefin/access-url
+            - --mcp-url
+            - http://deckprism.deckprism.svc.cluster.local/mcp
             - --out
             - /tmp/overlay/bills.json
             - --serve
@@ -230,8 +230,11 @@ spec:
               value: /opt/nojutsu
             - name: PYTHONUNBUFFERED
               value: "1"
-            - name: SIMPLEFIN_ACCESS_URL_FILE
-              value: /var/run/simplefin/access-url
+            - name: DECKPRISM_MCP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: deckprism-mcp
+                  key: mcp-token
           ports:
             - name: http
               containerPort: 8080
@@ -261,20 +264,9 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            - name: simplefin
-              mountPath: /var/run/simplefin
-              readOnly: true
       volumes:
         - name: tmp
           emptyDir: {}
-        - name: simplefin
-          secret:
-            secretName: simplefin
-            optional: true
-            defaultMode: 0440
-            items:
-              - key: access-url
-                path: access-url
 ---
 apiVersion: v1
 kind: Service

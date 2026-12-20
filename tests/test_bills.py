@@ -1,4 +1,4 @@
-"""House/ranch bill identities and SimpleFIN overlay matching."""
+"""House/ranch bill identities and Deckprism overlay matching."""
 
 from __future__ import annotations
 
@@ -8,11 +8,19 @@ import unittest
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from bills.overlay import accounts_url, build_overlay, match_txn, row_status
+from bills.overlay import (
+    build_overlay,
+    mcp_call,
+    match_txn,
+    parse_tool_result,
+    row_status,
+    txn_window,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 DOLLAR = re.compile(r"\$\d|\d+\.\d{2}")
+FIXTURE = "fixture"
 
 
 def _txn(
@@ -193,21 +201,210 @@ class StatusTests(unittest.TestCase):
 
 
 class SyncTests(unittest.TestCase):
-    def test_accounts_url_pins_version_and_90_day_window(self) -> None:
-        url = accounts_url("https://user:pass@example.test/simplefin", now=1_800_000_000)
-        self.assertIn("version=2", url)
-        self.assertIn("pending=1", url)
-        self.assertIn("start-date=1792224000", url)
-        self.assertTrue(url.startswith("https://user:pass@example.test/simplefin/accounts?"))
+    def test_txn_window_is_90_days(self) -> None:
+        start, end = txn_window(now=1_800_000_000)
+        self.assertEqual(end, "1800000000")
+        self.assertEqual(start, "1792224000")
 
-    def test_sync_without_access_url_stays_scheduled(self) -> None:
+    def test_parse_tool_result_reads_mcp_text_json(self) -> None:
+        payload = {"accounts": [{"id": "a", "transactions": []}]}
+        rpc = {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+                "content": [{"type": "text", "text": json.dumps(payload)}],
+                "isError": False,
+            },
+        }
+        self.assertEqual(parse_tool_result(rpc)["accounts"][0]["id"], "a")
+
+    def test_mcp_call_sends_bearer_and_get_transactions(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+
+        seen: list[dict] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length).decode() or "{}")
+                seen.append(
+                    {
+                        "path": self.path,
+                        "auth": self.headers.get("Authorization"),
+                        "session": self.headers.get("Mcp-Session-Id"),
+                        "method": body.get("method"),
+                        "params": body.get("params"),
+                    }
+                )
+                if body.get("method") == "initialize":
+                    payload = {"jsonrpc": "2.0", "id": body.get("id"), "result": {"protocolVersion": "2024-11-05"}}
+                    status = 200
+                    session = "sess-1"
+                elif body.get("method") == "notifications/initialized":
+                    self.send_response(202)
+                    self.end_headers()
+                    return
+                else:
+                    payload = {
+                        "jsonrpc": "2.0",
+                        "id": body.get("id"),
+                        "result": {
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": json.dumps({"accounts": [{"transactions": []}]}),
+                                }
+                            ],
+                            "isError": False,
+                        },
+                    }
+                    status = 200
+                    session = ""
+                raw = json.dumps(payload).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                if session:
+                    self.send_header("Mcp-Session-Id", session)
+                self.end_headers()
+                self.wfile.write(raw)
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+            result = mcp_call(
+                url,
+                "fixture",
+                "get_transactions",
+                {"start": "1792224000", "end": "1800000000"},
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(result["accounts"][0]["transactions"], [])
+        methods = [row["method"] for row in seen]
+        self.assertEqual(methods[0], "initialize")
+        self.assertIn("notifications/initialized", methods)
+        call = next(row for row in seen if row["method"] == "tools/call")
+        self.assertEqual(call["path"], "/mcp")
+        self.assertEqual(call["auth"], "Bearer fixture")
+        self.assertEqual(call["session"], "sess-1")
+        init = next(row for row in seen if row["method"] == "initialize")
+        self.assertIsNone(init["session"])
+        note = next(row for row in seen if row["method"] == "notifications/initialized")
+        self.assertEqual(note["session"], "sess-1")
+        self.assertEqual(call["params"]["name"], "get_transactions")
+        self.assertEqual(call["params"]["arguments"]["start"], "1792224000")
+        self.assertEqual(call["params"]["arguments"]["end"], "1800000000")
+
+    def test_mcp_call_401_fails_closed(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from threading import Thread
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:  # noqa: N802
+                self.send_response(401)
+                raw = b'{"error":"unauthorized"}'
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+            with self.assertRaises(RuntimeError):
+                mcp_call(url, "wrong", "healthcheck", {})
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_sync_from_mcp_sets_source_deckprism(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from tempfile import TemporaryDirectory
+        from threading import Thread
+
+        from bills.overlay import sync_once
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(length).decode() or "{}")
+                if body.get("method") == "notifications/initialized":
+                    self.send_response(202)
+                    self.end_headers()
+                    return
+                if body.get("method") == "tools/call":
+                    payload = {
+                        "accounts": [
+                            {
+                                "transactions": [
+                                    _txn("Web Authorized Pmt Smud", "-186.40", "2026-12-04", payee="Smud")
+                                ]
+                            }
+                        ]
+                    }
+                    rpc = {
+                        "jsonrpc": "2.0",
+                        "id": body.get("id"),
+                        "result": {
+                            "content": [{"type": "text", "text": json.dumps(payload)}],
+                            "isError": False,
+                        },
+                    }
+                else:
+                    rpc = {"jsonrpc": "2.0", "id": body.get("id"), "result": {}}
+                raw = json.dumps(rpc).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_address[1]}/mcp"
+            with TemporaryDirectory() as tmp:
+                out = Path(tmp) / "overlay.json"
+                overlay = sync_once(
+                    SITE / "bills.json",
+                    out,
+                    mcp_url=url,
+                    mcp_token=FIXTURE,
+                    now=int(datetime(2026, 12, 20, tzinfo=timezone.utc).timestamp()),
+                )
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(overlay["source"], "deckprism")
+        smud = next(item for item in overlay["items"] if item["id"] == "smud")
+        self.assertEqual(smud["status"], "paid")
+        self.assertEqual(smud["amount"], "186.40")
+
+    def test_sync_without_token_stays_scheduled(self) -> None:
         from tempfile import TemporaryDirectory
 
         from bills.overlay import sync_once
 
         with TemporaryDirectory() as tmp:
             out = Path(tmp) / "overlay.json"
-            overlay = sync_once(SITE / "bills.json", None, out)
+            overlay = sync_once(SITE / "bills.json", out, mcp_url="", mcp_token="")
             self.assertEqual(overlay["source"], "identities-only")
             self.assertTrue(out.is_file())
             for item in overlay["items"]:
@@ -239,6 +436,16 @@ class BillsAuthTests(unittest.TestCase):
         self.assertIn('credentials: "include"', js)
         self.assertIn("/outpost.goauthentik.io/start", js)
         self.assertIn("rd=%2Fbills", js)
+
+    def test_overlay_calls_deckprism_not_simplefin(self) -> None:
+        yaml = (ROOT / "deploy/k8s/prod/nojutsu.yaml").read_text()
+        self.assertIn("http://deckprism.deckprism.svc.cluster.local/mcp", yaml)
+        self.assertIn("name: DECKPRISM_MCP_TOKEN", yaml)
+        self.assertIn("name: deckprism-mcp", yaml)
+        self.assertIn("key: mcp-token", yaml)
+        self.assertNotIn("SIMPLEFIN_ACCESS_URL_FILE", yaml)
+        self.assertNotIn("secretName: simplefin", yaml)
+        self.assertNotIn("--access-url-file", yaml)
 
 
 if __name__ == "__main__":
