@@ -84,6 +84,45 @@ spec:
       port: 80
       targetPort: http
 ---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: authentik-nojutsu
+  namespace: nojutsu
+  labels:
+    app.kubernetes.io/name: nojutsu
+spec:
+  forwardAuth:
+    address: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    authResponseHeaders:
+      - X-authentik-username
+      - X-authentik-groups
+      - X-authentik-email
+      - X-authentik-name
+      - X-authentik-uid
+      - X-authentik-jwt
+      - X-authentik-meta-jwks
+      - X-authentik-meta-outpost
+      - X-authentik-meta-provider
+      - X-authentik-meta-app
+      - X-authentik-meta-version
+---
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: allow-nojutsu-to-authentik
+  namespace: authentik
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: nojutsu
+  to:
+    - group: ""
+      kind: Service
+      name: authentik-server
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -103,7 +142,151 @@ spec:
     - matches:
         - path:
             type: PathPrefix
+            value: /outpost.goauthentik.io
+      backendRefs:
+        - name: authentik-server
+          namespace: authentik
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /overlay
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: authentik-nojutsu
+      backendRefs:
+        - name: nojutsu-bills
+          port: 80
+    - matches:
+        - path:
+            type: Exact
+            value: /bills.json
+        - path:
+            type: Exact
+            value: /bills
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: authentik-nojutsu
+      backendRefs:
+        - name: nojutsu
+          port: 80
+    - matches:
+        - path:
+            type: PathPrefix
             value: /
       backendRefs:
         - name: nojutsu
           port: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nojutsu-bills
+  namespace: nojutsu
+  labels:
+    app: nojutsu-bills
+    app.kubernetes.io/name: nojutsu
+    app.kubernetes.io/component: bills-overlay
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nojutsu-bills
+  template:
+    metadata:
+      labels:
+        app: nojutsu-bills
+        app.kubernetes.io/name: nojutsu
+        app.kubernetes.io/component: bills-overlay
+    spec:
+      imagePullSecrets:
+        - name: harbor-registry-secret
+      securityContext:
+        fsGroup: 101
+      containers:
+        - name: overlay
+          image: harbor.dataknife.net/library/nojutsu:latest
+          imagePullPolicy: Always
+          command: ["python3", "-m", "bills.overlay"]
+          args:
+            - --identities
+            - /usr/share/nginx/html/bills.json
+            - --access-url-file
+            - /var/run/simplefin/access-url
+            - --out
+            - /tmp/overlay/bills.json
+            - --serve
+            - "8080"
+            - --interval
+            - "21600"
+          env:
+            - name: PYTHONPATH
+              value: /opt/nojutsu
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: SIMPLEFIN_ACCESS_URL_FILE
+              value: /var/run/simplefin/access-url
+          ports:
+            - name: http
+              containerPort: 8080
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 101
+            runAsNonRoot: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: simplefin
+              mountPath: /var/run/simplefin
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: simplefin
+          secret:
+            secretName: simplefin
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: access-url
+                path: access-url
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nojutsu-bills
+  namespace: nojutsu
+  labels:
+    app: nojutsu-bills
+spec:
+  selector:
+    app: nojutsu-bills
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

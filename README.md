@@ -2,7 +2,7 @@
 
 ![Nojutsu household page](docs/assets/nojutsu-page.png)
 
-**Nojutsu** is the main household site — personal projects, goals, tools, and shared boards for the family.
+**Nojutsu** is the main household site — personal projects, goals, house/ranch bills, and shared boards for the family.
 
 [DockFire](https://github.com/DataKnifeAI/dockfire) is the sister site for services and health (homelab launcher, reachability, admin jump-ins). Nojutsu stays people-first; DockFire stays ops-first.
 
@@ -11,6 +11,7 @@
 - **Be the front door** — The household’s primary home center
 - **Know what people are making** — Projects with owners, status, and links
 - **Keep aims visible** — Goals with a finish date, checklist, and countdown
+- **Show house and ranch bills** — Read-only due / paid / overdue from SimpleFIN
 - **Share the toolkit** — Family tools and how-tos without hunting chat history
 - **Hand off services** — Link out to DockFire when someone needs health or admin surfaces
 
@@ -21,6 +22,7 @@ GitHub: <https://github.com/DataKnifeAI/nojutsu>
 GitLab mirror: <https://gitlab.com/dk-raas/dkai/tools/nojutsu>
 
 - **Catalog** — `site/catalog.json` (projects, goals, tools)
+- **Bills** — `site/bills.json` (identities only; no dollar amounts)
 - **People** — `site/members.json` (who can own or share items)
 - **Local** — `http://127.0.0.1:8088/` (`./scripts/run-local.sh`)
 
@@ -44,9 +46,10 @@ Or: `docker compose up --build -d`
 
 1. Add people in `site/members.json`
 2. Add projects, goals, and tools in `site/catalog.json`
-3. Refresh the browser
+3. Add house/ranch bill identities (name, place, cadence, due day, match strings) in `site/bills.json` — never amounts
+4. Refresh the browser
 
-No backend on the first cut — JSON is the source of truth.
+JSON is the source of truth for identities. Live amounts come from a one-replica overlay job that reads the `simplefin` Secret (`access-url`) and serves `/overlay/bills.json`. Authentik ForwardAuth gates `/overlay`, `/bills.json`, and `/bills`; Projects, Goals, and Tools stay public. Local runs without that overlay show names with blank amounts.
 
 Season themes follow the calendar. Auto uses the Sunday-to-Saturday week of each holiday, otherwise the current season: New Year, Valentine, St. Patrick, Easter, July 4, Halloween, Thanksgiving, Christmas, plus spring, summer, autumn, and winter. The Season menu can keep Auto, force a season or holiday, or return to Classic. Each holiday and season has its own moving trim and particles. New Year is fireworks. July 4 adds fireworks, stars, and waving flags. Easter has hopping bunnies. Halloween has bats and pumpkins. Snow falls for winter and Christmas.
 
@@ -65,7 +68,9 @@ docker push harbor.dataknife.net/library/nojutsu:$TAG
 docker push harbor.dataknife.net/library/nojutsu:latest
 kubectl apply -f deploy/k8s/prod/nojutsu.yaml
 kubectl -n nojutsu set image deployment/nojutsu web=harbor.dataknife.net/library/nojutsu:$TAG
+kubectl -n nojutsu set image deployment/nojutsu-bills overlay=harbor.dataknife.net/library/nojutsu:$TAG
 kubectl -n nojutsu rollout status deployment/nojutsu
+kubectl -n nojutsu rollout status deployment/nojutsu-bills
 ```
 
 Copy `harbor-registry-secret` into the `nojutsu` namespace before the first pull.

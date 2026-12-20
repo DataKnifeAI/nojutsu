@@ -1,0 +1,82 @@
+{
+  "welcome": "House and ranch bills — read-only due, paid, overdue.",
+  "items": [
+    {
+      "id": "mortgage",
+      "name": "Mortgage",
+      "blurb": "US Bank home loan. Largest house line.",
+      "place": "house",
+      "cadence": "monthly",
+      "dueDay": 1,
+      "payFrom": "U.S. Bank",
+      "match": ["mortgage payment", "us bank home mtg", "home mtg"],
+      "owners": ["household"]
+    },
+    {
+      "id": "smud",
+      "name": "SMUD",
+      "blurb": "House electric.",
+      "place": "house",
+      "cadence": "monthly",
+      "dueDay": 7,
+      "payFrom": "U.S. Bank",
+      "match": ["smud", "sacramento municipal"],
+      "owners": ["household"]
+    },
+    {
+      "id": "city-water",
+      "name": "City water",
+      "blurb": "Sacramento utilities — water and sewer.",
+      "place": "house",
+      "cadence": "monthly",
+      "dueDay": 23,
+      "payFrom": "U.S. Bank",
+      "match": ["city of sacramen"],
+      "owners": ["household"]
+    },
+    {
+      "id": "fidium",
+      "name": "Fidium",
+      "blurb": "House fiber. Often posts through Privacy.com.",
+      "place": "house",
+      "cadence": "monthly",
+      "dueDay": 9,
+      "payFrom": "Ally",
+      "match": ["fidium"],
+      "owners": ["household"]
+    },
+    {
+      "id": "starlink",
+      "name": "Starlink",
+      "blurb": "Backup internet.",
+      "place": "house",
+      "cadence": "monthly",
+      "dueDay": 25,
+      "payFrom": "U.S. Bank",
+      "match": ["starlink"],
+      "owners": ["household"]
+    },
+    {
+      "id": "state-farm",
+      "name": "State Farm",
+      "blurb": "Home insurance. Privacy.com on Ally.",
+      "place": "house",
+      "cadence": "monthly",
+      "dueDay": 18,
+      "payFrom": "Ally",
+      "match": ["state farm"],
+      "owners": ["household"]
+    },
+    {
+      "id": "pge",
+      "name": "PG&E",
+      "blurb": "Ranch power. Privacy.com on Ally.",
+      "place": "ranch",
+      "cadence": "monthly",
+      "dueDay": 15,
+      "payFrom": "Ally",
+      "match": ["pg&e", "pge/ez-pay", "pacific gas"],
+      "owners": ["household"]
+    }
+  ]
+}

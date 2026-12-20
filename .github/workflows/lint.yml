@@ -11,6 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Parse site JSON
-        run: python3 -m json.tool site/catalog.json >/dev/null && python3 -m json.tool site/members.json >/dev/null
+        run: python3 -m json.tool site/catalog.json >/dev/null && python3 -m json.tool site/members.json >/dev/null && python3 -m json.tool site/bills.json >/dev/null
       - name: Bash syntax
         run: bash -n scripts/run-local.sh

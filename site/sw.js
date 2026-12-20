@@ -1,4 +1,4 @@
-const CACHE = "nojutsu-v17";
+const CACHE = "nojutsu-v20";
 const ASSETS = [
   "/",
   "/index.html",
@@ -30,6 +30,11 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const path = new URL(event.request.url).pathname;
+  if (path.startsWith("/overlay/") || path === "/bills.json" || path === "/bills") {
+    event.respondWith(fetch(event.request));
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((response) => {

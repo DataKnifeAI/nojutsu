@@ -1,5 +1,5 @@
 {
-  "welcome": "The household home center — projects, goals, and shared tools. Services and health live on DockFire.",
+  "welcome": "The household home center — projects, goals, bills, and shared tools. Services and health live on DockFire.",
   "paths": [
     {
       "id": "projects",
@@ -12,6 +12,12 @@
       "title": "Goals",
       "body": "Aims the family can see and nudge.",
       "target": "#section-goals"
+    },
+    {
+      "id": "bills",
+      "title": "Bills",
+      "body": "House and ranch — due, paid, overdue. Read-only.",
+      "target": "#section-bills"
     },
     {
       "id": "services",
@@ -31,6 +37,12 @@
       "id": "goals",
       "title": "Goals",
       "subtitle": "Visible aims the household is steering toward.",
+      "items": []
+    },
+    {
+      "id": "bills",
+      "title": "Bills",
+      "subtitle": "Read-only ledger. Names live in bills.json; amounts come from the bank overlay.",
       "items": []
     },
     {

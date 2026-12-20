@@ -66,11 +66,17 @@ deploy:
       echo "Applying manifests, then rolling nojutsu → $IMAGE"
       kubectl apply -f deploy/k8s/prod/nojutsu.yaml
       kubectl -n "$NAMESPACE" set image deployment/nojutsu web="$IMAGE"
+      kubectl -n "$NAMESPACE" set image deployment/nojutsu-bills overlay="$IMAGE"
       kubectl -n "$NAMESPACE" annotate deployment/nojutsu \
         nojutsu.dataknife.net/deployed-sha="$CI_COMMIT_SHA" \
         --overwrite
+      kubectl -n "$NAMESPACE" annotate deployment/nojutsu-bills \
+        nojutsu.dataknife.net/deployed-sha="$CI_COMMIT_SHA" \
+        --overwrite
       kubectl -n "$NAMESPACE" rollout status deployment/nojutsu --timeout=180s
+      kubectl -n "$NAMESPACE" rollout status deployment/nojutsu-bills --timeout=180s
       kubectl -n "$NAMESPACE" get deployment/nojutsu -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+      kubectl -n "$NAMESPACE" get deployment/nojutsu-bills -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
       # Group SSL_CERT_FILE is for Harbor, not the public site certificate.
       unset SSL_CERT_FILE
       for _ in 1 2 3 4 5 6 7 8 9 10; do
