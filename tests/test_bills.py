@@ -215,5 +215,31 @@ class SyncTests(unittest.TestCase):
                 self.assertIsNone(item["amount"])
 
 
+class BillsAuthTests(unittest.TestCase):
+    def test_httproute_requires_authentik_on_bills_paths(self) -> None:
+        yaml = (ROOT / "deploy/k8s/prod/nojutsu.yaml").read_text()
+        self.assertIn("kind: Middleware", yaml)
+        self.assertIn("forwardAuth:", yaml)
+        self.assertIn("/outpost.goauthentik.io/auth/traefik", yaml)
+        self.assertIn("value: /overlay", yaml)
+        self.assertIn("value: /bills.json", yaml)
+        self.assertIn("value: /bills", yaml)
+        self.assertIn("value: /outpost.goauthentik.io", yaml)
+        self.assertIn("name: authentik-nojutsu", yaml)
+        overlay_idx = yaml.index("value: /overlay")
+        bills_idx = yaml.index("value: /bills.json")
+        public_idx = yaml.rindex("value: /")
+        self.assertLess(overlay_idx, public_idx)
+        self.assertLess(bills_idx, public_idx)
+        self.assertIn("extensionRef:", yaml[overlay_idx:public_idx])
+        self.assertIn("authentik-nojutsu", yaml[overlay_idx:public_idx])
+
+    def test_board_signs_in_through_authentik_outpost(self) -> None:
+        js = (SITE / "app.js").read_text()
+        self.assertIn('credentials: "include"', js)
+        self.assertIn("/outpost.goauthentik.io/start", js)
+        self.assertIn("rd=%2Fbills", js)
+
+
 if __name__ == "__main__":
     unittest.main()

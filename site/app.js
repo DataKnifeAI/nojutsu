@@ -3,6 +3,7 @@
   const membersUrl = "members.json";
   const billsUrl = "bills.json";
   const overlayUrl = "overlay/bills.json";
+  const billsSignIn = "/outpost.goauthentik.io/start?rd=%2Fbills";
   const BOARD_KEY = "nojutsu-board";
   const LEGACY_GOAL_KEY = "nojutsu-goals";
   const CAPTIONS = {
@@ -71,6 +72,7 @@
   let billsDoc = { items: [] };
   let overlayDoc = { items: [] };
   let overlayLoaded = false;
+  let billsNeedAuth = false;
   let billFilter = "all";
   let selectedBill = "";
   let boardState = readBoardState();
@@ -326,6 +328,13 @@
   }
 
   function renderBillsSection(section) {
+    if (billsNeedAuth) {
+      return `
+      <section class="board-section" id="section-bills">
+        ${sectionHead(section, "bills")}
+        ${emptyBoard("bills")}
+      </section>`;
+    }
     const rows = visibleBills();
     const all = mergedBills();
     const shown = rows.length ? rows : all;
@@ -531,6 +540,10 @@
 
   function emptyBoard(kind) {
     if (kind === "bills") {
+      if (billsNeedAuth) {
+        return `<p class="empty-board">House and ranch bills need a household sign-in.</p>
+          <p><a class="btn primary" href="${esc(billsSignIn)}">Sign in</a></p>`;
+      }
       return `<p class="empty-board">No bills listed yet. Identities live in bills.json.</p>`;
     }
     const noun = kind === "goals" ? "goal" : "project";
@@ -818,23 +831,30 @@
     labelControls(state);
   }
 
+  function authFetch(url) {
+    return fetch(url, { credentials: "include", redirect: "manual" });
+  }
+
+  function needsSignIn(response) {
+    if (!response) return false;
+    if (response.type === "opaqueredirect") return true;
+    return response.status === 401 || response.status === 403 || response.status === 302;
+  }
+
   async function boot() {
-    const [catalog, members, bills, overlay] = await Promise.all([
+    if (location.pathname === "/bills" && !location.hash) {
+      location.hash = "#section-bills";
+    }
+    const [catalog, members, billsRes, overlayRes] = await Promise.all([
       fetch(catalogUrl).then((r) => r.json()),
       fetch(membersUrl).then((r) => r.json()),
-      fetch(billsUrl)
-        .then((r) => (r.ok ? r.json() : { items: [] }))
-        .catch(() => ({ items: [] })),
-      fetch(overlayUrl)
-        .then((r) => {
-          overlayLoaded = r.ok;
-          return r.ok ? r.json() : { items: [] };
-        })
-        .catch(() => {
-          overlayLoaded = false;
-          return { items: [] };
-        }),
+      authFetch(billsUrl).catch(() => null),
+      authFetch(overlayUrl).catch(() => null),
     ]);
+    billsNeedAuth = needsSignIn(billsRes) || needsSignIn(overlayRes);
+    const bills = billsNeedAuth || !billsRes?.ok ? { items: [] } : await billsRes.json();
+    overlayLoaded = Boolean(overlayRes?.ok);
+    const overlay = overlayLoaded ? await overlayRes.json() : { items: [] };
     catalogDoc = catalog;
     membersDoc = members;
     billsDoc = bills && typeof bills === "object" ? bills : { items: [] };

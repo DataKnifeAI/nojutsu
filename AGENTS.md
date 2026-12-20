@@ -10,3 +10,4 @@ copies, Cursor `.mdc`).
 
 - Catalog, members, and bill-identity JSON in `site/` are the household board source of truth.
 - Do not commit secrets, tokens, live `secret.yaml`, SimpleFIN Access URLs, or overlay amounts.
+- Bills amounts are Authentik-gated (`/overlay`, `/bills.json`, `/bills`). Do not make those paths public.
