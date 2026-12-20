@@ -25,18 +25,7 @@
       "id": "projects",
       "title": "Projects",
       "subtitle": "Things people are building — garage, lab, creative, or otherwise.",
-      "items": [
-        {
-          "id": "nojutsu-itself",
-          "name": "Nojutsu",
-          "blurb": "This site — the household home center for projects, goals, and shared tools.",
-          "status": "active",
-          "owners": ["ops", "household"],
-          "tags": ["home", "web"],
-          "url": "#section-projects",
-          "linkLabel": "You are here"
-        }
-      ]
+      "items": []
     },
     {
       "id": "goals",
