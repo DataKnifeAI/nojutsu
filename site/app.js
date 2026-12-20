@@ -1,6 +1,8 @@
 (() => {
   const catalogUrl = "catalog.json";
   const membersUrl = "members.json";
+  const billsUrl = "bills.json";
+  const overlayUrl = "overlay/bills.json";
   const BOARD_KEY = "nojutsu-board";
   const LEGACY_GOAL_KEY = "nojutsu-goals";
   const CAPTIONS = {
@@ -66,6 +68,11 @@
   const memberNames = new Map();
   let catalogDoc = { paths: [], sections: [] };
   let membersDoc = { members: [] };
+  let billsDoc = { items: [] };
+  let overlayDoc = { items: [] };
+  let overlayLoaded = false;
+  let billFilter = "all";
+  let selectedBill = "";
   let boardState = readBoardState();
   let countdownTimer = 0;
 
@@ -229,6 +236,182 @@
       .join("");
   }
 
+  function money(amount) {
+    if (amount == null || amount === "") return "—";
+    const value = Number(amount);
+    if (Number.isNaN(value)) return "—";
+    return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  }
+
+  function overlayById() {
+    const map = new Map();
+    (overlayDoc.items || []).forEach((row) => {
+      if (row?.id) map.set(row.id, row);
+    });
+    return map;
+  }
+
+  function identityDue(item) {
+    const day = Number(item.dueDay);
+    if (!Number.isFinite(day) || day < 1) return "";
+    const now = new Date();
+    const year = now.getFullYear();
+    const monthIndex = item.cadence === "yearly" ? (Number(item.dueMonth) || 1) - 1 : now.getMonth();
+    const last = new Date(year, monthIndex + 1, 0).getDate();
+    const clamped = Math.min(Math.max(Math.trunc(day), 1), last);
+    return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(clamped).padStart(2, "0")}`;
+  }
+
+  function mergedBills() {
+    const live = overlayById();
+    return (billsDoc.items || []).map((item) => {
+      const row = live.get(item.id) || {};
+      return {
+        ...item,
+        status: overlayLoaded && row.status ? row.status : "scheduled",
+        amount: overlayLoaded ? row.amount ?? null : null,
+        due: (overlayLoaded && row.due) || identityDue(item),
+        lastPaid: overlayLoaded ? row.lastPaid || "" : "",
+        pending: overlayLoaded ? Boolean(row.pending) : false,
+      };
+    });
+  }
+
+  function visibleBills() {
+    return mergedBills().filter((bill) => {
+      if (billFilter === "house" || billFilter === "ranch") return bill.place === billFilter;
+      if (billFilter === "needs") return bill.status === "due" || bill.status === "overdue";
+      return true;
+    });
+  }
+
+  function cadenceLabel(bill) {
+    const day = Number(bill.dueDay);
+    const ordinal =
+      day === 1 ? "1st" : day === 2 ? "2nd" : day === 3 ? "3rd" : Number.isFinite(day) ? `${day}th` : "";
+    if (bill.cadence === "yearly") {
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const month = months[(Number(bill.dueMonth) || 1) - 1] || "";
+      return `Yearly · ${month} ${ordinal}`.trim();
+    }
+    return ordinal ? `Monthly · ${ordinal}` : "Monthly";
+  }
+
+  function statMoney(rows) {
+    const nums = rows.map((bill) => Number(bill.amount)).filter((value) => !Number.isNaN(value) && value > 0);
+    if (!nums.length) return "—";
+    return money(nums.reduce((sum, value) => sum + value, 0));
+  }
+
+  function renderInspect(bill) {
+    if (!bill) {
+      return `<p class="empty-board">Pick a bill.</p>`;
+    }
+    const amount = money(bill.amount);
+    const due = bill.due || "—";
+    const paid = bill.lastPaid || "—";
+    const sync = overlayLoaded ? "Bank overlay loaded." : "Waiting on bank sync — amounts stay blank until the overlay job runs.";
+    return `
+      <h3>${esc(bill.name)}</h3>
+      <span class="status" data-status="${esc(bill.status)}">${esc(bill.status)}</span>
+      <dl>
+        <dt>Place</dt><dd>${esc(bill.place)}</dd>
+        <dt>Amount</dt><dd>${esc(amount)}</dd>
+        <dt>Cadence</dt><dd>${esc(cadenceLabel(bill))}</dd>
+        <dt>Due</dt><dd>${esc(due)}</dd>
+        <dt>Last paid</dt><dd>${esc(paid)}</dd>
+        <dt>Pay from</dt><dd>${esc(bill.payFrom || "—")}</dd>
+      </dl>
+      <p class="note">${esc(bill.blurb || "")} ${esc(sync)} No pay button — this board is read-only.</p>`;
+  }
+
+  function renderBillsSection(section) {
+    const rows = visibleBills();
+    const all = mergedBills();
+    const shown = rows.length ? rows : all;
+    if (!selectedBill || !shown.some((bill) => bill.id === selectedBill)) {
+      selectedBill = shown[0]?.id || "";
+    }
+    const selected = shown.find((bill) => bill.id === selectedBill) || shown[0];
+    const needs = shown.filter((bill) => bill.status === "due" || bill.status === "overdue");
+    const overdue = shown.filter((bill) => bill.status === "overdue");
+    const paid = shown.filter((bill) => bill.status === "paid");
+    const next = [...shown]
+      .filter((bill) => bill.due && bill.status !== "paid")
+      .sort((a, b) => String(a.due).localeCompare(String(b.due)))[0];
+    const filters = [
+      ["all", "All"],
+      ["house", "House"],
+      ["ranch", "Ranch"],
+      ["needs", "Needs pay"],
+    ]
+      .map(
+        ([id, label]) =>
+          `<button type="button" class="chip-btn" data-bill-filter="${id}" aria-pressed="${
+            billFilter === id ? "true" : "false"
+          }">${esc(label)}</button>`
+      )
+      .join("");
+    const body = !all.length
+      ? `<tr><td colspan="5">${emptyBoard("bills")}</td></tr>`
+      : !rows.length
+        ? `<tr><td colspan="5"><p class="empty-board">No bills in this filter.</p></td></tr>`
+        : rows
+          .map(
+            (bill) => `
+        <tr data-bill-id="${esc(bill.id)}" aria-selected="${bill.id === selectedBill ? "true" : "false"}">
+          <td>${esc(bill.name)}</td>
+          <td>${esc(bill.place)}</td>
+          <td>${esc(bill.due || "—")}</td>
+          <td class="amt">${esc(money(bill.amount))}</td>
+          <td><span class="status" data-status="${esc(bill.status)}">${esc(bill.status)}</span></td>
+        </tr>`
+          )
+          .join("");
+    const cards = rows
+      .map(
+        (bill) => `
+        <article class="bill-card" data-bill-id="${esc(bill.id)}">
+          <div class="item-top">
+            <h3>${esc(bill.name)}</h3>
+            <span class="status" data-status="${esc(bill.status)}">${esc(bill.status)}</span>
+          </div>
+          <div class="amt-row"><b>${esc(money(bill.amount))}</b><span>${esc(cadenceLabel(bill))}</span></div>
+          <p>Due ${esc(bill.due || "—")}</p>
+          <div class="meta-row">
+            <span class="chip">${esc(bill.place)}</span>
+            ${bill.payFrom ? `<span class="chip">${esc(bill.payFrom)}</span>` : ""}
+          </div>
+        </article>`
+      )
+      .join("");
+    return `
+      <section class="board-section" id="section-bills">
+        ${sectionHead(section, "bills")}
+        <div class="filters" role="group" aria-label="Bill filter">${filters}</div>
+        <div class="stats">
+          <div class="stat"><b>${esc(statMoney(needs))}</b><span>Needs pay</span></div>
+          <div class="stat"><b>${esc(statMoney(overdue))}</b><span>Overdue</span></div>
+          <div class="stat"><b>${esc(statMoney(paid))}</b><span>Paid this cycle</span></div>
+          <div class="stat"><b>${esc(next?.due || "—")}</b><span>Next due</span></div>
+        </div>
+        <div class="bills-grid">
+          <div>
+            <div class="ledger-wrap">
+              <table class="ledger">
+                <thead>
+                  <tr><th>Bill</th><th>Place</th><th>Due</th><th>Amount</th><th>Status</th></tr>
+                </thead>
+                <tbody>${body}</tbody>
+              </table>
+            </div>
+            <div class="bill-card-grid">${cards}</div>
+          </div>
+          <aside class="inspect" id="bill-inspect">${renderInspect(selected)}</aside>
+        </div>
+      </section>`;
+  }
+
   function renderItem(item) {
     const link =
       item.url && item.linkLabel
@@ -325,6 +508,9 @@
   function renderSections(sections = []) {
     board.innerHTML = sections
       .map((section) => {
+        if (section.id === "bills") {
+          return renderBillsSection(section);
+        }
         if (section.id === "goals" || section.id === "projects") {
           return `
         <section class="board-section" id="section-${esc(section.id)}">
@@ -344,6 +530,9 @@
   }
 
   function emptyBoard(kind) {
+    if (kind === "bills") {
+      return `<p class="empty-board">No bills listed yet. Identities live in bills.json.</p>`;
+    }
     const noun = kind === "goals" ? "goal" : "project";
     return `<p class="empty-board">Nothing posted yet. Use + to add a ${esc(noun)}.</p>`;
   }
@@ -630,12 +819,26 @@
   }
 
   async function boot() {
-    const [catalog, members] = await Promise.all([
+    const [catalog, members, bills, overlay] = await Promise.all([
       fetch(catalogUrl).then((r) => r.json()),
       fetch(membersUrl).then((r) => r.json()),
+      fetch(billsUrl)
+        .then((r) => (r.ok ? r.json() : { items: [] }))
+        .catch(() => ({ items: [] })),
+      fetch(overlayUrl)
+        .then((r) => {
+          overlayLoaded = r.ok;
+          return r.ok ? r.json() : { items: [] };
+        })
+        .catch(() => {
+          overlayLoaded = false;
+          return { items: [] };
+        }),
     ]);
     catalogDoc = catalog;
     membersDoc = members;
+    billsDoc = bills && typeof bills === "object" ? bills : { items: [] };
+    overlayDoc = overlay && typeof overlay === "object" ? overlay : { items: [] };
     (membersDoc.members || []).forEach((m) => memberNames.set(m.id, m.name));
 
     if (membersDoc.household) heroHousehold.textContent = `${membersDoc.household} household`;
@@ -669,6 +872,18 @@
     const open = event.target.closest("[data-open-post]");
     if (open) {
       openPost(open.getAttribute("data-open-post"));
+      return;
+    }
+    const filterBtn = event.target.closest("[data-bill-filter]");
+    if (filterBtn) {
+      billFilter = filterBtn.getAttribute("data-bill-filter") || "all";
+      renderBoard();
+      return;
+    }
+    const billHit = event.target.closest("[data-bill-id]");
+    if (billHit) {
+      selectedBill = billHit.getAttribute("data-bill-id") || "";
+      renderBoard();
       return;
     }
     const target = event.target.closest("button");

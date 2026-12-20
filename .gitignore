@@ -11,3 +11,4 @@ deploy/private/*
 !**/*.example.json
 !**/*.env.example
 !.env.example
+site/overlay/

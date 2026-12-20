@@ -1,4 +1,4 @@
-const CACHE = "nojutsu-v17";
+const CACHE = "nojutsu-v19";
 const ASSETS = [
   "/",
   "/index.html",
@@ -7,6 +7,7 @@ const ASSETS = [
   "/app.js",
   "/catalog.json",
   "/members.json",
+  "/bills.json",
   "/manifest.webmanifest",
   "/assets/icons/nojutsu-favicon.svg",
   "/assets/cursor-arrow.svg",
@@ -30,6 +31,11 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const path = new URL(event.request.url).pathname;
+  if (path.startsWith("/overlay/")) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
   event.respondWith(
     fetch(event.request)
       .then((response) => {
