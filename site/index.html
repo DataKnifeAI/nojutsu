@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/icons/nojutsu-favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/icons/nojutsu-pwa-192.png" />
   <script src="theme.js?v=6"></script>
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=20" />
   <meta property="og:image" content="assets/nojutsu-hero.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -116,10 +116,20 @@
     </form>
   </dialog>
 
+  <dialog class="idle-dialog" id="bills-idle">
+    <h3>Bills session ending</h3>
+    <p>No activity for 2 hours. Amounts hide when this timer runs out.</p>
+    <div class="idle-bar" aria-hidden="true"><i id="bills-idle-bar"></i></div>
+    <div class="idle-actions">
+      <button type="button" class="btn danger" id="bills-idle-out">Sign out</button>
+      <button type="button" class="btn primary" id="bills-idle-stay">Stay signed in</button>
+    </div>
+  </dialog>
+
   <footer class="foot">
     <p>Main household site · services live on <a href="https://dockfire.dataknife.net/">DockFire</a> · DataKnifeAI · posted projects and goals stay on this browser</p>
   </footer>
 
-  <script src="app.js?v=17" defer></script>
+  <script src="app.js?v=20" defer></script>
 </body>
 </html>

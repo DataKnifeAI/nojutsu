@@ -529,6 +529,49 @@ class BillsAuthTests(unittest.TestCase):
         self.assertIn("/outpost.goauthentik.io/start", js)
         self.assertIn("rd=%2Fbills", js)
 
+    def test_header_has_no_bills_session_chrome(self) -> None:
+        html = (SITE / "index.html").read_text()
+        chunks = html.split("<header", 1)
+        self.assertEqual(len(chunks), 2)
+        header = chunks[1].split("</header>", 1)[0]
+        self.assertNotIn("Sign in", header)
+        self.assertNotIn("sign_out", header)
+        self.assertNotIn("data-bills-logout", header)
+
+    def test_bills_sign_out_uses_authentik_outpost(self) -> None:
+        js = (SITE / "app.js").read_text()
+        self.assertIn("/outpost.goauthentik.io/sign_out", js)
+        self.assertIn("data-bills-logout", js)
+
+    def test_bills_idle_is_two_hours_then_sixty_second_warning(self) -> None:
+        js = (SITE / "app.js").read_text()
+        self.assertIn("2 * 60 * 60 * 1000", js)
+        self.assertIn("60 * 1000", js)
+        html = (SITE / "index.html").read_text()
+        self.assertIn("id=\"bills-idle\"", html)
+        self.assertIn("No activity for 2 hours", html)
+
+    def test_needs_sign_in_skips_null_response(self) -> None:
+        js = (SITE / "app.js").read_text()
+        refresh = js[js.index("async function refreshOverlay") : js.index("async function staySignedIn")]
+        self.assertIn("if (!overlayRes)", refresh)
+        self.assertIn("if (requireOk) lockBills()", refresh)
+        self.assertLess(refresh.index("if (!overlayRes)"), refresh.index("needsSignIn(overlayRes)"))
+
+    def test_stay_signed_in_locks_when_refresh_rejects(self) -> None:
+        js = (SITE / "app.js").read_text()
+        body = js[js.index("async function staySignedIn") : js.index("async function boot")]
+        self.assertIn("await refreshOverlay(true)", body)
+        vis = js[js.index("visibilitychange") :]
+        self.assertIn("refreshOverlay()", vis.split("getElementById")[0])
+        self.assertNotIn("staySignedIn()", vis.split("getElementById")[0])
+
+    def test_idle_warning_does_not_sign_out_after_dialog_close(self) -> None:
+        js = (SITE / "app.js").read_text()
+        body = js[js.index("function showIdleWarning") : js.index("async function refreshOverlay")]
+        self.assertIn("idleDialog?.open", body)
+        self.assertIn('addEventListener("cancel"', js)
+
     def test_overlay_calls_deckprism_not_simplefin(self) -> None:
         yaml = (ROOT / "deploy/k8s/prod/nojutsu.yaml").read_text()
         self.assertIn("http://deckprism.deckprism.svc.cluster.local/mcp", yaml)

@@ -4,6 +4,9 @@
   const billsUrl = "bills.json";
   const overlayUrl = "overlay/bills.json";
   const billsSignIn = "/outpost.goauthentik.io/start?rd=%2Fbills";
+  const billsSignOut = "/outpost.goauthentik.io/sign_out?rd=%2F";
+  const BILLS_IDLE_MS = 2 * 60 * 60 * 1000;
+  const BILLS_WARN_MS = 60 * 1000;
   const BOARD_KEY = "nojutsu-board";
   const LEGACY_GOAL_KEY = "nojutsu-goals";
   const CAPTIONS = {
@@ -77,6 +80,10 @@
   let selectedBill = "";
   let boardState = readBoardState();
   let countdownTimer = 0;
+  let idleTimer = 0;
+  let warnTimer = 0;
+  const idleDialog = document.getElementById("bills-idle");
+  const idleBar = document.getElementById("bills-idle-bar");
 
   function esc(value) {
     return String(value ?? "")
@@ -497,6 +504,19 @@
       </article>`;
   }
 
+  function billsSessionChrome(kind) {
+    if (kind !== "bills" || billsNeedAuth) return "";
+    return `<span class="bills-session">
+        <a class="icon-out" data-bills-logout href="${esc(billsSignOut)}" aria-label="Sign out" title="Sign out">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+        </a>
+      </span>`;
+  }
+
   function sectionHead(section, kind) {
     const plus =
       kind === "projects" || kind === "goals"
@@ -510,7 +530,7 @@
           <h2>${esc(section.title)}</h2>
           <p class="section-sub">${esc(section.subtitle || "")}</p>
         </div>
-        ${plus}
+        ${plus}${billsSessionChrome(kind)}
       </div>`;
   }
 
@@ -841,6 +861,88 @@
     return response.status === 401 || response.status === 403 || response.status === 302;
   }
 
+  function stopIdle() {
+    window.clearTimeout(idleTimer);
+    window.clearTimeout(warnTimer);
+    idleTimer = 0;
+    warnTimer = 0;
+  }
+
+  function lockBills() {
+    billsNeedAuth = true;
+    overlayLoaded = false;
+    overlayDoc = { items: [] };
+    billsDoc = { items: [] };
+    stopIdle();
+    idleDialog?.close();
+    renderBoard();
+  }
+
+  function signOutBills() {
+    lockBills();
+    location.assign(billsSignOut);
+  }
+
+  function scheduleIdle() {
+    stopIdle();
+    if (billsNeedAuth) return;
+    idleTimer = window.setTimeout(showIdleWarning, BILLS_IDLE_MS);
+  }
+
+  function noteActivity() {
+    if (billsNeedAuth || idleDialog?.open) return;
+    scheduleIdle();
+  }
+
+  function showIdleWarning() {
+    if (billsNeedAuth) return;
+    if (idleBar) idleBar.style.width = "100%";
+    idleDialog?.showModal();
+    const started = Date.now();
+    const tick = () => {
+      if (!idleDialog?.open) {
+        stopIdle();
+        if (!billsNeedAuth) scheduleIdle();
+        return;
+      }
+      const left = BILLS_WARN_MS - (Date.now() - started);
+      if (idleBar) idleBar.style.width = `${Math.max(0, (left / BILLS_WARN_MS) * 100)}%`;
+      if (left <= 0) {
+        signOutBills();
+        return;
+      }
+      warnTimer = window.setTimeout(tick, 250);
+    };
+    tick();
+  }
+
+  async function refreshOverlay(requireOk) {
+    const overlayRes = await authFetch(overlayUrl).catch(() => null);
+    if (!overlayRes) {
+      if (requireOk) lockBills();
+      return;
+    }
+    if (needsSignIn(overlayRes)) {
+      lockBills();
+      return;
+    }
+    if (!overlayRes.ok) {
+      if (requireOk) lockBills();
+      return;
+    }
+    overlayLoaded = true;
+    const overlay = await overlayRes.json().catch(() => ({ items: [] }));
+    overlayDoc = overlay && typeof overlay === "object" ? overlay : { items: [] };
+    renderBoard();
+  }
+
+  async function staySignedIn() {
+    stopIdle();
+    idleDialog?.close();
+    await refreshOverlay(true);
+    if (!billsNeedAuth) scheduleIdle();
+  }
+
   async function boot() {
     if (location.pathname === "/bills" && !location.hash) {
       location.hash = "#section-bills";
@@ -871,6 +973,7 @@
     restoreHash();
     window.addEventListener("load", restoreHash, { once: true });
     if (!countdownTimer) countdownTimer = window.setInterval(tickCountdowns, 1000);
+    if (!billsNeedAuth) scheduleIdle();
   }
 
   postForm?.addEventListener("submit", (event) => {
@@ -892,6 +995,12 @@
     const open = event.target.closest("[data-open-post]");
     if (open) {
       openPost(open.getAttribute("data-open-post"));
+      return;
+    }
+    const logout = event.target.closest("[data-bills-logout]");
+    if (logout) {
+      event.preventDefault();
+      signOutBills();
       return;
     }
     const filterBtn = event.target.closest("[data-bill-filter]");
@@ -939,6 +1048,20 @@
   seasonToggle?.addEventListener("change", changeSeason);
   window.addEventListener("hashchange", restoreHash);
   window.addEventListener("resize", syncScrollPadding);
+  window.addEventListener("pointerdown", noteActivity);
+  window.addEventListener("keydown", noteActivity);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || billsNeedAuth) return;
+    refreshOverlay().then(() => {
+      if (!billsNeedAuth) scheduleIdle();
+    });
+  });
+  document.getElementById("bills-idle-stay")?.addEventListener("click", staySignedIn);
+  document.getElementById("bills-idle-out")?.addEventListener("click", signOutBills);
+  idleDialog?.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    staySignedIn();
+  });
   labelControls(window.NojutsuTheme?.apply() || { mode: "system", choice: "auto", season: "default" });
 
   if ("serviceWorker" in navigator) {
