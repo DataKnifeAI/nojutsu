@@ -916,14 +916,20 @@
     tick();
   }
 
-  async function refreshOverlay() {
+  async function refreshOverlay(requireOk) {
     const overlayRes = await authFetch(overlayUrl).catch(() => null);
-    if (!overlayRes) return;
+    if (!overlayRes) {
+      if (requireOk) lockBills();
+      return;
+    }
     if (needsSignIn(overlayRes)) {
       lockBills();
       return;
     }
-    if (!overlayRes.ok) return;
+    if (!overlayRes.ok) {
+      if (requireOk) lockBills();
+      return;
+    }
     overlayLoaded = true;
     const overlay = await overlayRes.json().catch(() => ({ items: [] }));
     overlayDoc = overlay && typeof overlay === "object" ? overlay : { items: [] };
@@ -933,12 +939,7 @@
   async function staySignedIn() {
     stopIdle();
     idleDialog?.close();
-    try {
-      await refreshOverlay();
-    } catch {
-      lockBills();
-      return;
-    }
+    await refreshOverlay(true);
     if (!billsNeedAuth) scheduleIdle();
   }
 
@@ -1051,7 +1052,9 @@
   window.addEventListener("keydown", noteActivity);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || billsNeedAuth) return;
-    staySignedIn();
+    refreshOverlay().then(() => {
+      if (!billsNeedAuth) scheduleIdle();
+    });
   });
   document.getElementById("bills-idle-stay")?.addEventListener("click", staySignedIn);
   document.getElementById("bills-idle-out")?.addEventListener("click", signOutBills);

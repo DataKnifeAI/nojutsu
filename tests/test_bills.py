@@ -554,16 +554,17 @@ class BillsAuthTests(unittest.TestCase):
     def test_needs_sign_in_skips_null_response(self) -> None:
         js = (SITE / "app.js").read_text()
         refresh = js[js.index("async function refreshOverlay") : js.index("async function staySignedIn")]
-        self.assertIn("if (!overlayRes) return", refresh)
-        self.assertLess(refresh.index("if (!overlayRes) return"), refresh.index("needsSignIn(overlayRes)"))
+        self.assertIn("if (!overlayRes)", refresh)
+        self.assertIn("if (requireOk) lockBills()", refresh)
+        self.assertLess(refresh.index("if (!overlayRes)"), refresh.index("needsSignIn(overlayRes)"))
 
     def test_stay_signed_in_locks_when_refresh_rejects(self) -> None:
         js = (SITE / "app.js").read_text()
         body = js[js.index("async function staySignedIn") : js.index("async function boot")]
-        self.assertIn("try {", body)
-        self.assertIn("await refreshOverlay()", body)
-        self.assertIn("lockBills()", body)
-        self.assertLess(body.index("catch"), body.index("lockBills()"))
+        self.assertIn("await refreshOverlay(true)", body)
+        vis = js[js.index("visibilitychange") :]
+        self.assertIn("refreshOverlay()", vis.split("getElementById")[0])
+        self.assertNotIn("staySignedIn()", vis.split("getElementById")[0])
 
     def test_idle_warning_does_not_sign_out_after_dialog_close(self) -> None:
         js = (SITE / "app.js").read_text()
