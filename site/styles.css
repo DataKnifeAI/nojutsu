@@ -2116,6 +2116,93 @@ main {
   box-shadow: 4px 4px 0 var(--outline);
 }
 
+.bills-session {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.icon-out {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.8rem;
+  height: 2.8rem;
+  color: var(--ink);
+  text-decoration: none;
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--outline);
+  cursor: url("assets/cursor-pointer.svg") 4 2, pointer;
+}
+
+.icon-out svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.icon-out:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--outline);
+  background: var(--copper-soft);
+}
+
+.idle-dialog {
+  width: min(28rem, calc(100% - 1.5rem));
+  padding: 1.1rem 1.2rem 1.2rem;
+  border: 4px solid var(--outline);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+.idle-dialog::backdrop {
+  background: rgba(8, 8, 12, 0.62);
+}
+
+.idle-dialog h3 {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.7rem;
+}
+
+.idle-dialog p {
+  margin: 0 0 0.85rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.idle-bar {
+  height: 0.7rem;
+  margin-bottom: 1rem;
+  overflow: hidden;
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  background: var(--paper);
+}
+
+.idle-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--copper);
+}
+
+.idle-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.btn.danger {
+  background: var(--status-overdue, #c45c26);
+  color: #fff8ea;
+}
+
 .season-select {
   max-width: 13.5rem;
 }
