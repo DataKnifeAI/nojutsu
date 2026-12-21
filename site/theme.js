@@ -139,7 +139,7 @@
   }
 
   function apply() {
-    const storedMode = read(THEME_KEY, read("kith-theme", "system"));
+    const storedMode = read(THEME_KEY, "system");
     const mode = MODES.includes(storedMode) ? storedMode : "system";
     const storedSeason = read(SEASON_KEY, "auto");
     const choice = SEASON_CHOICES.includes(storedSeason) ? storedSeason : "auto";

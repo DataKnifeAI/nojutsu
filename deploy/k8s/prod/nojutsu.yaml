@@ -137,7 +137,6 @@ spec:
       sectionName: websecure
   hostnames:
     - nojutsu.dataknife.net
-    - kith.dataknife.net
   rules:
     - matches:
         - path:
