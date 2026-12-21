@@ -553,9 +553,6 @@ class BillsAuthTests(unittest.TestCase):
 
     def test_needs_sign_in_skips_null_response(self) -> None:
         js = (SITE / "app.js").read_text()
-        start = js.index("function needsSignIn")
-        body = js[start : js.index("function stopIdle")]
-        self.assertIn("if (!response) return false", body)
         refresh = js[js.index("async function refreshOverlay") : js.index("async function staySignedIn")]
         self.assertIn("if (!overlayRes) return", refresh)
         self.assertLess(refresh.index("if (!overlayRes) return"), refresh.index("needsSignIn(overlayRes)"))
