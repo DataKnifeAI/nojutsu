@@ -121,6 +121,30 @@ class MatchTests(unittest.TestCase):
         )
         self.assertTrue(match_txn(ident, txn))
 
+    def test_identity_needles_match_memo_and_ignore_unrelated(self) -> None:
+        ident = _identity(
+            id="util",
+            name="Utilities",
+            match=["county epayment", "govhub"],
+        )
+        self.assertTrue(
+            match_txn(
+                ident,
+                _txn(
+                    "ACH COUNTY EPAYMENT",
+                    "-85.00",
+                    "2026-11-14",
+                    payee="County Epayment",
+                ),
+            )
+        )
+        self.assertFalse(
+            match_txn(
+                ident,
+                _txn("City newsletter", "-1.00", "2026-12-17", payee="Other City"),
+            )
+        )
+
 
 class StatusTests(unittest.TestCase):
     def test_paid_when_matching_debit_this_cycle(self) -> None:
