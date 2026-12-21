@@ -25,13 +25,13 @@
     },
     {
       "id": "city-water",
-      "name": "City water",
-      "blurb": "Sacramento utilities — water and sewer.",
+      "name": "County utilities",
+      "blurb": "Sacramento County CUBS — water and sewer. GovHub autopay.",
       "place": "house",
       "cadence": "monthly",
-      "dueDay": 23,
+      "dueDay": 30,
       "payFrom": "U.S. Bank",
-      "match": ["city of sacramen"],
+      "match": ["sacramento count", "govhub", "sacutilities", "cubs"],
       "owners": ["household"]
     },
     {
@@ -51,7 +51,7 @@
       "blurb": "Backup internet.",
       "place": "house",
       "cadence": "monthly",
-      "dueDay": 25,
+      "dueDay": 24,
       "payFrom": "U.S. Bank",
       "match": ["starlink"],
       "owners": ["household"]
@@ -73,7 +73,7 @@
       "blurb": "Ranch power. Privacy.com on Ally.",
       "place": "ranch",
       "cadence": "monthly",
-      "dueDay": 15,
+      "dueDay": 14,
       "payFrom": "Ally",
       "match": ["pg&e", "pge/ez-pay", "pacific gas"],
       "owners": ["household"]

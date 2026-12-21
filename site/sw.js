@@ -1,4 +1,4 @@
-const CACHE = "nojutsu-v20";
+const CACHE = "nojutsu-v21";
 const ASSETS = [
   "/",
   "/index.html",
