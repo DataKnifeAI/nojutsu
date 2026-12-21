@@ -531,7 +531,9 @@ class BillsAuthTests(unittest.TestCase):
 
     def test_header_has_no_bills_session_chrome(self) -> None:
         html = (SITE / "index.html").read_text()
-        header = html.split("<header", 1)[1].split("</header>", 1)[0]
+        chunks = html.split("<header", 1)
+        self.assertEqual(len(chunks), 2)
+        header = chunks[1].split("</header>", 1)[0]
         self.assertNotIn("Sign in", header)
         self.assertNotIn("sign_out", header)
         self.assertNotIn("data-bills-logout", header)
@@ -548,6 +550,29 @@ class BillsAuthTests(unittest.TestCase):
         html = (SITE / "index.html").read_text()
         self.assertIn("id=\"bills-idle\"", html)
         self.assertIn("No activity for 2 hours", html)
+
+    def test_needs_sign_in_skips_null_response(self) -> None:
+        js = (SITE / "app.js").read_text()
+        start = js.index("function needsSignIn")
+        body = js[start : js.index("function stopIdle")]
+        self.assertIn("if (!response) return false", body)
+        refresh = js[js.index("async function refreshOverlay") : js.index("async function staySignedIn")]
+        self.assertIn("if (!overlayRes) return", refresh)
+        self.assertLess(refresh.index("if (!overlayRes) return"), refresh.index("needsSignIn(overlayRes)"))
+
+    def test_stay_signed_in_locks_when_refresh_rejects(self) -> None:
+        js = (SITE / "app.js").read_text()
+        body = js[js.index("async function staySignedIn") : js.index("async function boot")]
+        self.assertIn("try {", body)
+        self.assertIn("await refreshOverlay()", body)
+        self.assertIn("lockBills()", body)
+        self.assertLess(body.index("catch"), body.index("lockBills()"))
+
+    def test_idle_warning_does_not_sign_out_after_dialog_close(self) -> None:
+        js = (SITE / "app.js").read_text()
+        body = js[js.index("function showIdleWarning") : js.index("async function refreshOverlay")]
+        self.assertIn("idleDialog?.open", body)
+        self.assertIn('addEventListener("cancel"', js)
 
     def test_overlay_calls_deckprism_not_simplefin(self) -> None:
         yaml = (ROOT / "deploy/k8s/prod/nojutsu.yaml").read_text()

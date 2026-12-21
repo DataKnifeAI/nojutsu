@@ -900,6 +900,11 @@
     idleDialog?.showModal();
     const started = Date.now();
     const tick = () => {
+      if (!idleDialog?.open) {
+        stopIdle();
+        if (!billsNeedAuth) scheduleIdle();
+        return;
+      }
       const left = BILLS_WARN_MS - (Date.now() - started);
       if (idleBar) idleBar.style.width = `${Math.max(0, (left / BILLS_WARN_MS) * 100)}%`;
       if (left <= 0) {
@@ -913,16 +918,13 @@
 
   async function refreshOverlay() {
     const overlayRes = await authFetch(overlayUrl).catch(() => null);
+    if (!overlayRes) return;
     if (needsSignIn(overlayRes)) {
       lockBills();
       return;
     }
-    overlayLoaded = Boolean(overlayRes?.ok);
-    if (!overlayLoaded) {
-      overlayDoc = { items: [] };
-      renderBoard();
-      return;
-    }
+    if (!overlayRes.ok) return;
+    overlayLoaded = true;
     const overlay = await overlayRes.json().catch(() => ({ items: [] }));
     overlayDoc = overlay && typeof overlay === "object" ? overlay : { items: [] };
     renderBoard();
@@ -931,7 +933,12 @@
   async function staySignedIn() {
     stopIdle();
     idleDialog?.close();
-    await refreshOverlay();
+    try {
+      await refreshOverlay();
+    } catch {
+      lockBills();
+      return;
+    }
     if (!billsNeedAuth) scheduleIdle();
   }
 
@@ -1044,10 +1051,14 @@
   window.addEventListener("keydown", noteActivity);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || billsNeedAuth) return;
-    refreshOverlay();
+    staySignedIn();
   });
   document.getElementById("bills-idle-stay")?.addEventListener("click", staySignedIn);
   document.getElementById("bills-idle-out")?.addEventListener("click", signOutBills);
+  idleDialog?.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    staySignedIn();
+  });
   labelControls(window.NojutsuTheme?.apply() || { mode: "system", choice: "auto", season: "default" });
 
   if ("serviceWorker" in navigator) {
