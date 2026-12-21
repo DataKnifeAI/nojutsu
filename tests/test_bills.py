@@ -514,6 +514,7 @@ class BillsAuthTests(unittest.TestCase):
         self.assertIn("value: /bills", yaml)
         self.assertIn("value: /outpost.goauthentik.io", yaml)
         self.assertIn("name: authentik-nojutsu", yaml)
+        self.assertNotIn("kith.dataknife.net", yaml)
         overlay_idx = yaml.index("value: /overlay")
         bills_idx = yaml.index("value: /bills.json")
         public_idx = yaml.rindex("value: /")
